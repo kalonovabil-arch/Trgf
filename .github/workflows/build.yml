@@ -1,0 +1,40 @@
+name: Build mod
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the project
+        run: |
+          root=.
+          zip=$(find . -name 'skillsaddon*.zip' | sort -V | tail -n 1)
+          if [ -n "$zip" ]; then
+            root=$(mktemp -d)
+            unzip -q "$zip" -d "$root"
+          fi
+          file=$(grep -rl --include=build.gradle 'skillsaddon-1.12.2' "$root" | head -n 1)
+          if [ -z "$file" ]; then
+            echo "::error::skillsaddon.zip not found in the repository"
+            ls -R . | head -n 100
+            exit 1
+          fi
+          echo "DIR=$(dirname "$file")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '4.10.3'
+      - name: Build
+        run: cd "$DIR" && gradle build --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skillsaddon
+          path: ${{ env.DIR }}/build/libs/*.jar
+          if-no-files-found: error
